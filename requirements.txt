@@ -6,3 +6,4 @@ langchain-text-splitters
 sentence_transformers
 faiss-cpu
 google-genai
+python-dotenv
