@@ -1,187 +1,68 @@
 # Smart Document Assistant (RAG)
 
-A Retrieval-Augmented Generation (RAG) application that enables users to upload PDF documents and ask natural language questions about their contents. The system combines semantic search with a large language model to retrieve relevant context and generate grounded responses.
+Upload a PDF and ask questions about it. Answers come only from the document, and if it
+doesn't contain the answer, the assistant is told to say so.
 
----
+**Built with:** Python, FastAPI, Sentence Transformers, FAISS, Google Gemini, PyMuPDF,
+LangChain text splitters
 
-## Overview
-
-Traditional language models rely solely on their pre-trained knowledge and cannot access private or newly uploaded documents. This project implements a Retrieval-Augmented Generation (RAG) pipeline that first retrieves the most relevant information from an uploaded document before generating an answer.
-
-The application performs document ingestion, semantic indexing, vector similarity search, prompt construction, and answer generation through a REST API built with FastAPI.
-
----
-
-## Features
-
-- Upload PDF documents
-- Automatic text extraction
-- Semantic chunking
-- Dense vector embeddings using SentenceTransformers
-- FAISS vector database for similarity search
-- Retrieval-Augmented Generation (RAG)
-- Google Gemini integration
-- FastAPI REST API
-- Interactive Swagger documentation
-
----
-
-## Architecture
-
+```text
+PDF ──> text ──> overlapping chunks ──> embeddings ──> FAISS index
+                                                          │
+question ──> embedding ──> five closest chunks <──────────┘
+                                 │
+                                 └──> prompt ──> Gemini ──> answer
 ```
 
-PDF Upload
-↓
-Text Extraction
-↓
-Chunking
-↓
-Sentence Embeddings
-↓
-FAISS Vector Index
+## Example
 
-Question
-↓
-Question Embedding
-↓
-Similarity Search
-↓
-Relevant Chunks
-↓
-Prompt Engineering
-↓
-Gemini
-↓
-Answer
+```json
+POST /ask
+{ "question": "What color is the wallpaper?" }
 
+{ "question": "What color is the wallpaper?", "answer": "The wallpaper is yellow." }
 ```
 
----
-
-## Technology Stack
-
-| Component | Technology |
-|-----------|------------|
-| Backend | FastAPI |
-| LLM | Google Gemini |
-| Embeddings | SentenceTransformers |
-| Vector Search | FAISS |
-| Document Parsing | PyMuPDF |
-| Prompt Engineering | Custom |
-| Language | Python |
-
----
-
-## Installation
-
-Clone the repository.
+## Run it
 
 ```bash
-git clone https://github.com/yourusername/smart-document-assistant.git
-```
-
-Create a virtual environment.
-
-```bash
+git clone https://github.com/thehaniyaakhtar/Retrieval-Augmented-Document-Intelligence-Platform.git
+cd Retrieval-Augmented-Document-Intelligence-Platform
 python -m venv venv
-```
-
-Activate the environment.
-
-Windows
-
-```bash
-venv\Scripts\activate
-```
-
-Linux / macOS
-
-```bash
-source venv/bin/activate
-```
-
-Install dependencies.
-
-```bash
+venv\Scripts\activate          # Windows; on Mac/Linux: source venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Create a `.env` file.
-
-```env
-GEMINI_API_KEY=YOUR_API_KEY
-```
-
-Start the API.
+Copy `.env.example` to `.env` and add your [Gemini key](https://aistudio.google.com). Then:
 
 ```bash
-uvicorn app.main:app --reload
+uvicorn main:app
 ```
 
-Open
+Open http://127.0.0.1:8000/docs to upload a PDF and ask questions. To try the included
+sample without the API, run `python app.py`.
 
-```
-http://127.0.0.1:8000/docs
-```
+## Design choices
 
-to access the interactive API documentation.
+- **Overlapping chunks.** 1,000 characters each, sharing 200 with the next, so a sentence at a
+  boundary isn't lost.
+- **Local embeddings.** `all-MiniLM-L6-v2` runs on your computer. Only the question and the
+  five closest chunks are sent to Gemini.
+- **One job per file.** Extraction, chunking, embedding, search, prompting and the model call
+  are separate, so any of them can be swapped.
 
----
+| File | Job |
+| --- | --- |
+| `pdf_processor.py` | Extract text from the PDF |
+| `chunker.py` | Split it into chunks |
+| `embedder.py` | Turn chunks and questions into vectors |
+| `vector_store.py` | Build and search the FAISS index |
+| `prompt_builder.py` | Combine the question and chunks |
+| `llm.py` | Call Gemini |
+| `main.py` | The API |
 
-## API Endpoints
+## Limits
 
-### Upload Document
-
-```
-POST /upload
-```
-
-Uploads and indexes a PDF document.
-
----
-
-### Ask Question
-
-```
-POST /ask
-```
-
-Example request
-
-```json
-{
-    "question": "What color is the wallpaper?"
-}
-```
-
-Example response
-
-```json
-{
-    "question": "What color is the wallpaper?",
-    "answer": "The wallpaper is yellow."
-}
-```
-
----
-
-## How It Works
-
-When a document is uploaded, the application extracts the text from the PDF, divides it into semantically meaningful chunks, generates dense vector embeddings, and stores them in a FAISS index.
-
-When the user submits a question, the question is embedded into the same vector space. FAISS retrieves the most semantically similar chunks, which are combined into a prompt and provided to Gemini. The language model then generates an answer using only the retrieved document context.
-
----
-
-## Future Improvements
-
-- Persistent vector database using Qdrant
-- Multi-document support
-- Conversation history
-- Streaming responses
-- React frontend
-- Docker deployment
-- Authentication
-- Cloud deployment
-
----
+- Holds one document at a time, in memory, shared by everyone using the server.
+- Scanned PDFs need text recognition first.
+- Answers don't show which part of the document they came from yet.
